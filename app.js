@@ -1,4 +1,4 @@
-if (process.env.NODE_ENV != "production") {
+if (process.env.NODE_ENV !== "production") {
   require("dotenv").config();
 }
 
@@ -17,13 +17,11 @@ const app = express();
 
 const PORT = process.env.PORT || 8080;
 const sessionSecret = process.env.SESSION_SECRET || "fallbacksecret";
-
 const dburl = process.env.MONGO_URL;
 
 app.set("trust proxy", 1);
 
 const isProd = process.env.NODE_ENV === "production";
-
 
 app.use(
   cors({
@@ -37,26 +35,27 @@ app.use(express.json());
 mongoose
   .connect(dburl)
   .then(() => console.log("Connected to MongoDB"))
-  .catch((error) => console.error(" DB Connection error", error));
+  .catch((error) => console.error("DB Connection error", error));
 
 const store = MongoStore.create({
   mongoUrl: dburl,
-  crypto: {
-    secret: sessionSecret,
-  },
-  touchAfter: 24 * 3600,
+  collectionName: "sessions",
+  ttl: 14 * 24 * 60 * 60,
+  autoRemove: "native",
 });
 
 store.on("error", (err) => {
-  console.log(" ERROR in MONGO SESSION STORE", err);
+  console.error("ERROR in MONGO SESSION STORE", err);
 });
 
 app.use(
   session({
     store,
+    name: "guestnest.sid",
     secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
+    proxy: true,
     cookie: {
       httpOnly: true,
       secure: isProd,
@@ -82,7 +81,8 @@ app.use("/listings", listingRoutes);
 app.use("/", userRoutes);
 
 app.use((err, req, res, next) => {
-  console.error("Server Error:", err.stack);
+  console.error("Server Error:", err);
+  if (res.headersSent) return next(err);
   res.status(500).json({ error: "Something went wrong!" });
 });
 

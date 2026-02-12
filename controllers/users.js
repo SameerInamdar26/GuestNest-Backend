@@ -1,4 +1,3 @@
-const express = require("express");
 const passport = require("passport");
 const User = require("../models/user");
 
@@ -8,8 +7,7 @@ function loginAsync(req, user) {
   });
 }
 
-// Signup
-module.exports.signup = async (req, res) => {
+module.exports.signup = async (req, res, next) => {
   try {
     let { username, email, name, password } = req.body || {};
     username = (username || "").trim().toLowerCase();
@@ -37,17 +35,16 @@ module.exports.signup = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error(error);
+    console.error("Signup error:", error);
     let msg = "Signup failed";
-    if (error.name === "User Exists ") msg = "User already exists";
-    else if (error.code === 11000) msg = "Username or email already in use";
-    else if (error.name === "ValidationError") msg = error.message;
-    else if (typeof error.message === "string") msg = error.message;
+    if (error?.name === "UserExistsError") msg = "User already exists";
+    else if (error?.code === 11000) msg = "Username or email already in use";
+    else if (error?.name === "ValidationError") msg = error.message;
+    else if (typeof error?.message === "string") msg = error.message;
     return res.status(400).json({ success: false, error: msg });
   }
 };
 
-// Login
 module.exports.login = async (req, res, next) => {
   try {
     let { identifier, password } = req.body || {};
@@ -56,7 +53,7 @@ module.exports.login = async (req, res, next) => {
     if (!identifier || !password) {
       return res.status(400).json({
         success: false,
-        error: "Username or Email and password are required",
+        error: "Username/Email and password are required",
       });
     }
 
@@ -79,7 +76,9 @@ module.exports.login = async (req, res, next) => {
           error: info?.message || "Invalid Username/Email or Password",
         });
       }
+
       await loginAsync(req, verifiedUser);
+
       return res.json({
         success: true,
         data: {
@@ -95,28 +94,34 @@ module.exports.login = async (req, res, next) => {
   }
 };
 
-// Logout
 module.exports.logout = (req, res, next) => {
   req.logout((err) => {
     if (err) return next(err);
-    req.session?.destroy((err2) => {
-      if (err2) return next(err2);
-      res.clearCookie(process.env.SESSION_NAME || "connect.sid", {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
+
+    if (req.session) {
+      req.session.destroy((err2) => {
+        if (err2) return next(err2);
+
+        res.clearCookie("guestnest.sid", {
+          httpOnly: true,
+          sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+        });
+
+        return res.json({ success: true });
       });
+    } else {
       return res.json({ success: true });
-    });
+    }
   });
 };
 
-// me
 module.exports.me = (req, res) => {
   if (!req.isAuthenticated?.() || !req.user) {
     return res.json({ success: true, data: null });
   }
+
   const { _id, username, email, name } = req.user;
   return res.json({ success: true, data: { _id, username, email, name } });
 };
